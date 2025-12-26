@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Smart Monitor</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* CSS dự phòng nếu Tailwind không load được */
+        body { font-family: sans-serif; background-color: #f1f5f9; margin: 0; transition: 0.3s; }
+        .app-bar { background: #2563eb; color: white; padding: 1rem; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .container { max-width: 1000px; margin: auto; padding: 20px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .card { background: white; padding: 25px; border-radius: 20px; shadow: 0 4px 6px rgba(0,0,0,0.05); border: 2px solid transparent; }
+        .temp-color { color: #f97316; }
+        .humi-color { color: #3b82f6; }
+        .val-text { font-size: 3.5rem; font-weight: 900; margin: 10px 0; }
+        .alert-active { border-color: #ef4444 !important; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.4); } 70% { box-shadow: 0 0 0 10px rgba(239,68,68,0); } 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); } }
+        canvas { width: 100% !important; height: 300px !important; }
+    </style>
+</head>
+<body>
+
+    <nav class="app-bar">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <i class="fas fa-microchip"></i>
+            <b style="letter-spacing: 1px;">IOT SMART MONITOR</b>
+        </div>
+        <div id="status-tag" style="font-size: 10px; background: #10b981; padding: 4px 10px; border-radius: 20px;">ONLINE</div>
+    </nav>
+
+    <div class="container">
+        <div class="grid">
+            <div id="card-t" class="card shadow-lg">
+                <div style="display: flex; justify-content: space-between; color: #64748b; font-weight: bold; font-size: 12px;">
+                    <span>NHIỆT ĐỘ</span>
+                    <i class="fas fa-temperature-high temp-color"></i>
+                </div>
+                <div class="val-text"><span id="txt-t">--.-</span><small style="font-size: 20px; color: #94a3b8;">°C</small></div>
+                <div id="time-t" style="font-size: 10px; color: #cbd5e1;">Đang đợi dữ liệu...</div>
+            </div>
+
+            <div id="card-h" class="card shadow-lg">
+                <div style="display: flex; justify-content: space-between; color: #64748b; font-weight: bold; font-size: 12px;">
+                    <span>ĐỘ ẨM</span>
+                    <i class="fas fa-droplet humi-color"></i>
+                </div>
+                <div class="val-text"><span id="txt-h">--</span><small style="font-size: 20px; color: #94a3b8;">%</small></div>
+                <div id="time-h" style="font-size: 10px; color: #cbd5e1;">Đang đợi dữ liệu...</div>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 20px;">
+            <h4 style="margin: 0 0 15px 0; font-size: 14px; color: #475569;"><i class="fas fa-bell"></i> CÀI ĐẶT NGƯỠNG BÁO ĐỘNG</h4>
+            <div style="display: flex; gap: 20px;">
+                <div style="flex: 1;">
+                    <label style="font-size: 10px; color: #94a3b8; display: block;">MAX TEMP (°C)</label>
+                    <input type="number" id="limit-t" value="35" style="width: 80%; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                </div>
+                <div style="flex: 1;">
+                    <label style="font-size: 10px; color: #94a3b8; display: block;">MAX HUMI (%)</label>
+                    <input type="number" id="limit-h" value="80" style="width: 80%; padding: 8px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-lg" style="height: 350px;">
+            <canvas id="myChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // Khởi tạo biểu đồ khi trang load xong
+        window.onload = function() {
+            const ctx = document.getElementById('myChart').getContext('2d');
+            const myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Nhiệt độ', borderColor: '#f97316', data: [], tension: 0.4, fill: false },
+                        { label: 'Độ ẩm', borderColor: '#3b82f6', data: [], tension: 0.4, fill: false }
+                    ]
+                },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // Hàm cập nhật dữ liệu
+            function updateData() {
+                const t = (Math.random() * (38 - 25) + 25).toFixed(1);
+                const h = Math.floor(Math.random() * (90 - 50) + 50);
+                const now = new Date().toLocaleTimeString();
+
+                // Cập nhật số
+                document.getElementById('txt-t').innerText = t;
+                document.getElementById('txt-h').innerText = h;
+                document.getElementById('time-t').innerText = "Cập nhật lúc: " + now;
+                document.getElementById('time-h').innerText = "Cập nhật lúc: " + now;
+
+                // Kiểm tra ngưỡng
+                const lt = document.getElementById('limit-t').value;
+                const lh = document.getElementById('limit-h').value;
+
+                document.getElementById('card-t').classList.toggle('alert-active', t > lt);
+                document.getElementById('card-h').classList.toggle('alert-active', h > lh);
+
+                // Cập nhật Chart
+                if(myChart.data.labels.length > 10) {
+                    myChart.data.labels.shift();
+                    myChart.data.datasets[0].data.shift();
+                    myChart.data.datasets[1].data.shift();
+                }
+                myChart.data.labels.push(now);
+                myChart.data.datasets[0].data.push(t);
+                myChart.data.datasets[1].data.push(h);
+                myChart.update();
+            }
+
+            setInterval(updateData, 2000);
+            updateData();
+        };
+    </script>
+</body>
+</html>
